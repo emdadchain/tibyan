@@ -44,6 +44,16 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // ضغط المكتبات الأصلية يصغّر ملف APK كثيراً.
+            useLegacyPackaging = true
+            // مكتبة PDFium تأتي مع حزمة تقليب الصفحات لعرض ملفات PDF،
+            // والتطبيق لا يعرض PDF، فلا حاجة لها.
+            excludes += setOf("**/libpdfium.so")
+        }
+    }
+
     buildTypes {
         release {
             // يُستخدم مفتاح الإصدار إن وُجد key.properties، وإلا مفتاح التطوير
