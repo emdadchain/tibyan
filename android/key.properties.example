@@ -1,0 +1,6 @@
+# انسخ هذا الملف باسم key.properties في المجلد نفسه وضع بياناتك.
+# لا ترفع key.properties ولا ملف .jks إلى أي مستودع.
+storePassword=كلمة_مرور_المخزن
+keyPassword=كلمة_مرور_المفتاح
+keyAlias=upload
+storeFile=C:\\Users\\اسمك\\upload-keystore.jks
