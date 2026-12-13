@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tibyan/services/prayer_service.dart';
 import 'package:tibyan/services/tasbih_matcher.dart';
 import 'package:tibyan/services/tools_store.dart';
+import 'package:tibyan/services/voice_counter.dart';
 
 void main() {
   group('KhatmaPlan', () {
@@ -66,6 +67,36 @@ void main() {
 
     test('hijri date formats in Arabic', () {
       expect(PrayerService.hijriLong(DateTime(2026, 12, 13)), contains('هـ'));
+    });
+  });
+
+  group('VoiceCounter', () {
+    const chunk = Duration(milliseconds: 20);
+    int feed(VoiceCounter c, double db, Duration length) {
+      var total = 0;
+      for (var t = Duration.zero; t < length; t += chunk) {
+        total += c.addLevel(db, chunk);
+      }
+      return total;
+    }
+
+    test('counts each spoken phrase separated by a pause', () {
+      final c = VoiceCounter();
+      var count = feed(c, -70, const Duration(seconds: 1));
+      for (var i = 0; i < 5; i++) {
+        count += feed(c, -30, const Duration(milliseconds: 700));
+        count += feed(c, -68, const Duration(milliseconds: 450));
+      }
+      expect(count, 5);
+    });
+
+    test('ignores short clicks and steady background noise', () {
+      final c = VoiceCounter();
+      var count = feed(c, -60, const Duration(seconds: 1));
+      count += feed(c, -30, const Duration(milliseconds: 100));
+      count += feed(c, -60, const Duration(seconds: 1));
+      count += feed(c, -58, const Duration(seconds: 5));
+      expect(count, 0);
     });
   });
 }

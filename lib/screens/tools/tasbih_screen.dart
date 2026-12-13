@@ -1,17 +1,19 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:speech_to_text/speech_recognition_error.dart';
-import 'package:speech_to_text/speech_recognition_result.dart';
-import 'package:speech_to_text/speech_to_text.dart';
+import 'package:record/record.dart';
 
 import '../../core/app_scope.dart';
 import '../../core/arabic_utils.dart';
 import '../../services/tasbih_matcher.dart';
+import '../../services/voice_counter.dart';
 
-/// السبحة الصوتية: تستمع للمستخدم وتعدّ كل مرة يقول فيها الذكر المختار،
-/// مع إمكانية العدّ باللمس.
+/// السبحة الصوتية: تستمع للمستخدم وتعدّ كل مرة يسبّح فيها بصوته
+/// (كل مقطع كلام يليه توقف قصير = تسبيحة)، مع إمكانية العدّ باللمس.
+///
+/// تعتمد على مستوى صوت الميكروفون فقط، فتعمل بدون إنترنت وعلى كل الأجهزة.
 class TasbihScreen extends StatefulWidget {
   const TasbihScreen({super.key});
 
@@ -21,156 +23,113 @@ class TasbihScreen extends StatefulWidget {
 
 class _TasbihScreenState extends State<TasbihScreen> {
   static const List<int> _targets = <int>[33, 99, 100, 0];
+  static const int _sampleRate = 16000;
 
-  final SpeechToText _speech = SpeechToText();
+  /// مستويات الحساسية: كم يعلو الصوت على الضجيج (ديسيبل).
+  static const Map<String, double> _sensitivities = <String, double>{
+    'منخفضة': 18,
+    'متوسطة': 12,
+    'عالية': 7,
+  };
 
+  final AudioRecorder _recorder = AudioRecorder();
+  final VoiceCounter _counter = VoiceCounter();
+
+  StreamSubscription<Uint8List>? _audioSub;
   TasbihDhikr _dhikr = TasbihMatcher.adhkar.first;
   int _target = 33;
   int _count = 0;
-
-  /// عدد ما احتُسب من الجملة الجارية حتى لا يُعدّ التطابق مرتين.
-  int _segmentCounted = 0;
-  bool _wantListening = false;
-  bool _speechReady = false;
-  bool _initializing = false;
-  String _heard = '';
-  String? _localeId;
+  String _sensitivity = 'متوسطة';
+  bool _listening = false;
+  bool _starting = false;
+  double _level = 0;
   String? _status;
-  Timer? _restartTimer;
 
   @override
   void dispose() {
-    _wantListening = false;
-    _restartTimer?.cancel();
-    _speech.cancel();
+    _audioSub?.cancel();
+    _recorder.dispose();
     super.dispose();
   }
 
-  Future<bool> _ensureSpeech() async {
-    if (_speechReady) {
-      return true;
-    }
-    setState(() => _initializing = true);
-    try {
-      final ok = await _speech.initialize(
-        onStatus: _onStatus,
-        onError: _onError,
-      );
-      if (ok) {
-        final locales = await _speech.locales();
-        final arabic = locales.where(
-          (l) => l.localeId.toLowerCase().startsWith('ar'),
-        );
-        _localeId = arabic
-            .firstWhere(
-              (l) => l.localeId.toLowerCase().contains('sa'),
-              orElse: () => arabic.isNotEmpty
-                  ? arabic.first
-                  : LocaleName('ar-SA', 'العربية'),
-            )
-            .localeId;
-      }
-      _speechReady = ok;
-      if (!ok) {
-        _status =
-            'التعرّف على الصوت غير متاح في جهازك أو لم يُسمح بالميكروفون. '
-            'يمكنك العدّ باللمس.';
-      }
-    } on Exception {
-      _speechReady = false;
-      _status = 'تعذّر تشغيل الميكروفون. يمكنك العدّ باللمس.';
-    }
-    if (mounted) {
-      setState(() => _initializing = false);
-    }
-    return _speechReady;
-  }
-
   Future<void> _toggleListening() async {
-    if (_wantListening) {
-      _stopListening();
+    if (_listening) {
+      await _stopListening();
       return;
     }
-    if (!await _ensureSpeech()) {
-      return;
-    }
-    setState(() {
-      _wantListening = true;
-      _status = 'أستمع إليك… قل «${_dhikr.phrase}»';
-    });
-    await _startListening();
-  }
-
-  void _stopListening() {
-    _restartTimer?.cancel();
-    setState(() {
-      _wantListening = false;
-      _status = null;
-      _heard = '';
-    });
-    _speech.stop();
-  }
-
-  Future<void> _startListening() async {
-    if (!_wantListening || !mounted || _speech.isListening) {
-      return;
-    }
-    _segmentCounted = 0;
+    setState(() => _starting = true);
     try {
-      await _speech.listen(
-        onResult: _onResult,
-        listenOptions: SpeechListenOptions(
-          localeId: _localeId,
-          partialResults: true,
-          cancelOnError: false,
-          listenMode: ListenMode.dictation,
-          listenFor: const Duration(minutes: 1),
-          pauseFor: const Duration(seconds: 4),
-          contextualPhrases: <String>[_dhikr.phrase],
+      if (!await _recorder.hasPermission()) {
+        setState(() {
+          _starting = false;
+          _status = 'اسمح للتطبيق باستخدام الميكروفون من إعدادات الجوال.';
+        });
+        return;
+      }
+      _counter
+        ..sensitivityDb = _sensitivities[_sensitivity]!
+        ..reset();
+      final stream = await _recorder.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: _sampleRate,
+          numChannels: 1,
+          autoGain: true,
         ),
       );
-    } on Exception {
-      _scheduleRestart();
-    }
-  }
-
-  /// محرّك التعرّف يتوقف بعد كل صمت، فنعيد تشغيله ما دام المستخدم يسبّح.
-  void _scheduleRestart() {
-    _restartTimer?.cancel();
-    if (!_wantListening) {
-      return;
-    }
-    _restartTimer = Timer(const Duration(milliseconds: 350), _startListening);
-  }
-
-  void _onStatus(String status) {
-    if (status == SpeechToText.doneStatus ||
-        status == SpeechToText.notListeningStatus) {
-      _scheduleRestart();
-    }
-  }
-
-  void _onError(SpeechRecognitionError error) {
-    if (error.errorMsg.contains('permission')) {
+      _audioSub = stream.listen(_onAudio, onError: (Object _) => _onError());
       setState(() {
-        _wantListening = false;
-        _status = 'اسمح للتطبيق باستخدام الميكروفون من الإعدادات.';
+        _starting = false;
+        _listening = true;
+        _status = 'أستمع إليك… قل «${_dhikr.phrase}» وتوقف لحظة بين كل مرة.';
       });
-      return;
+    } on Exception {
+      _onError();
     }
-    _scheduleRestart();
   }
 
-  void _onResult(SpeechRecognitionResult result) {
-    final spoken = result.recognizedWords;
-    final found = TasbihMatcher.countIn(spoken, _dhikr);
-    if (found > _segmentCounted) {
-      _increment(found - _segmentCounted);
-      _segmentCounted = found;
+  void _onError() {
+    _audioSub?.cancel();
+    _audioSub = null;
+    if (!mounted) {
+      return;
     }
-    setState(() => _heard = spoken);
-    if (result.finalResult) {
-      _segmentCounted = 0;
+    setState(() {
+      _starting = false;
+      _listening = false;
+      _status = 'تعذّر تشغيل الميكروفون. يمكنك العدّ باللمس.';
+    });
+  }
+
+  Future<void> _stopListening() async {
+    await _audioSub?.cancel();
+    _audioSub = null;
+    await _recorder.stop();
+    if (mounted) {
+      setState(() {
+        _listening = false;
+        _level = 0;
+        _status = null;
+      });
+    }
+  }
+
+  void _onAudio(Uint8List bytes) {
+    final data = ByteData.sublistView(bytes);
+    final samples = Int16List(bytes.length ~/ 2);
+    for (var i = 0; i < samples.length; i++) {
+      samples[i] = data.getInt16(i * 2, Endian.little);
+    }
+    final completed = _counter.addSamples(samples, _sampleRate);
+    if (!mounted) {
+      return;
+    }
+    if (completed > 0) {
+      _increment(completed);
+    }
+    final level = _counter.relativeLevel;
+    if ((level - _level).abs() > 0.03) {
+      setState(() => _level = level);
     }
   }
 
@@ -188,10 +147,7 @@ class _TasbihScreenState extends State<TasbihScreen> {
   }
 
   void _reset() {
-    setState(() {
-      _count = 0;
-      _segmentCounted = 0;
-    });
+    setState(() => _count = 0);
   }
 
   @override
@@ -236,10 +192,9 @@ class _TasbihScreenState extends State<TasbihScreen> {
                         selected: dhikr == _dhikr,
                         onSelected: (_) => setState(() {
                           _dhikr = dhikr;
-                          _segmentCounted = 0;
-                          if (_wantListening) {
-                            _status = 'أستمع إليك… قل «${dhikr.phrase}»';
-                            _speech.stop();
+                          if (_listening) {
+                            _status =
+                                'أستمع إليك… قل «${dhikr.phrase}» وتوقف لحظة بين كل مرة.';
                           }
                         }),
                       ),
@@ -343,17 +298,50 @@ class _TasbihScreenState extends State<TasbihScreen> {
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
-            if (_heard.isNotEmpty)
+            if (_listening)
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
-                child: Text(
-                  _heard,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
+                padding: const EdgeInsets.fromLTRB(40, 10, 40, 0),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.mic, size: 18, color: scheme.secondary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        value: _level,
+                        minHeight: 6,
+                        borderRadius: BorderRadius.circular(6),
+                        color: _level >= 0.99
+                            ? scheme.primary
+                            : scheme.secondary,
+                        backgroundColor: theme.dividerColor,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Text('الحساسية:', style: theme.textTheme.bodyMedium),
+                  const SizedBox(width: 8),
+                  for (final name in _sensitivities.keys)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: ChoiceChip(
+                        label: Text(name),
+                        selected: name == _sensitivity,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() {
+                          _sensitivity = name;
+                          _counter.sensitivityDb = _sensitivities[name]!;
+                        }),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.all(20),
               child: SizedBox(
@@ -361,13 +349,13 @@ class _TasbihScreenState extends State<TasbihScreen> {
                 height: 56,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: _wantListening
+                    backgroundColor: _listening
                         ? scheme.error
                         : scheme.secondary,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: _initializing ? null : _toggleListening,
-                  icon: _initializing
+                  onPressed: _starting ? null : _toggleListening,
+                  icon: _starting
                       ? const SizedBox(
                           width: 20,
                           height: 20,
@@ -376,9 +364,9 @@ class _TasbihScreenState extends State<TasbihScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : Icon(_wantListening ? Icons.stop : Icons.mic),
+                      : Icon(_listening ? Icons.stop : Icons.mic),
                   label: Text(
-                    _wantListening ? 'إيقاف الاستماع' : 'سبّح بصوتك',
+                    _listening ? 'إيقاف الاستماع' : 'سبّح بصوتك',
                     style: const TextStyle(fontSize: 18),
                   ),
                 ),

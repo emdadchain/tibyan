@@ -6,8 +6,6 @@
 	<string>نستخدم موقعك لحساب مواقيت الصلاة واتجاه القبلة على جهازك.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>نستخدم الميكروفون في السبحة الصوتية لعدّ تسبيحك.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>نتعرّف على كلامك لعدّ التسبيح في السبحة الصوتية.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>نستخدم مستشعرات الحركة لبوصلة القبلة.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
