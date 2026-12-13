@@ -1,0 +1,34 @@
+name: توليد بيانات المصحف
+
+# يُشغَّل يدوياً (أو عند تعديل السكربت) لتحديث بيانات المصحف المضمّنة.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tool/generate_quran_data.py
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: توليد البيانات
+        run: python3 tool/generate_quran_data.py
+
+      - name: حفظ البيانات في المستودع
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/data/quran
+          if git diff --cached --quiet; then
+            echo "لا تغييرات في البيانات."
+            exit 0
+          fi
+          git commit -m "تحديث بيانات المصحف المضمّنة"
+          git push

@@ -3,6 +3,9 @@ name: بناء ملف APK
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - tool/**
+      - .github/workflows/generate-quran-data.yml
   workflow_dispatch:
 
 permissions:
