@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/arabic_utils.dart';
 import '../../core/surah_glyphs.dart';
 import '../../models/mushaf_models.dart';
-import '../../services/mushaf_font_service.dart';
 import 'mushaf_ornaments.dart';
 
 /// صفحة واحدة من مصحف المدينة بإطار تبيان.
@@ -12,7 +11,6 @@ class MushafPageView extends StatelessWidget {
     super.key,
     required this.pageNumber,
     required this.data,
-    required this.fontReady,
     required this.surahName,
     required this.onVerseTap,
     this.selectedVerseKey,
@@ -23,7 +21,6 @@ class MushafPageView extends StatelessWidget {
 
   final int pageNumber;
   final MushafPageData? data;
-  final bool fontReady;
 
   /// اسم السورة في أعلى الصفحة.
   final String surahName;
@@ -90,7 +87,7 @@ class MushafPageView extends StatelessWidget {
 
   Widget _buildBody(MushafPalette palette) {
     final page = data;
-    if (errorMessage != null && (page == null || !fontReady)) {
+    if (errorMessage != null && page == null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -118,7 +115,7 @@ class MushafPageView extends StatelessWidget {
         ),
       );
     }
-    if (page == null || !fontReady) {
+    if (page == null) {
       return Center(child: CircularProgressIndicator(color: palette.frame));
     }
     return LayoutBuilder(
@@ -126,7 +123,7 @@ class MushafPageView extends StatelessWidget {
         page: page,
         size: constraints.biggest,
         palette: palette,
-        fontFamily: MushafFontService.familyFor(page.pageNumber),
+        fontFamily: SurahGlyphs.hafsFontFamily,
         selectedVerseKey: selectedVerseKey,
         bookmarkedVerseKey: bookmarkedVerseKey,
         onVerseTap: onVerseTap,
@@ -262,7 +259,7 @@ class _PageLines extends StatelessWidget {
   }) {
     final natural = widths.fold<double>(0, (a, b) => a + b);
     final count = line.words.length;
-    final fillsLine = justify && natural >= width * 0.82 && count > 1;
+    final fillsLine = justify && natural >= width * 0.6 && count > 1;
     final gap = fillsLine
         ? ((width - natural) / (count - 1)).clamp(0.0, fontSize).toDouble()
         : fontSize * 0.12;

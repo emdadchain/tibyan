@@ -13,7 +13,6 @@ import 'screens/dedication_screen.dart';
 import 'screens/root_shell.dart';
 import 'services/api_service.dart';
 import 'services/cache_service.dart';
-import 'services/mushaf_font_service.dart';
 import 'services/tools_store.dart';
 
 Future<void> main() async {
@@ -36,9 +35,8 @@ Future<void> main() async {
   final cache = results[1] as CacheService;
   final tools = results[2] as ToolsStore;
   final api = ApiService(cache);
-  final fonts = MushafFontService();
 
-  runApp(TibyanApp(settings: settings, api: api, fonts: fonts, tools: tools));
+  runApp(TibyanApp(settings: settings, api: api, tools: tools));
 }
 
 class TibyanApp extends StatelessWidget {
@@ -46,13 +44,11 @@ class TibyanApp extends StatelessWidget {
     super.key,
     required this.settings,
     required this.api,
-    required this.fonts,
     required this.tools,
   });
 
   final AppSettings settings;
   final ApiService api;
-  final MushafFontService fonts;
   final ToolsStore tools;
 
   @override
@@ -60,7 +56,6 @@ class TibyanApp extends StatelessWidget {
     return AppScope(
       settings: settings,
       api: api,
-      fonts: fonts,
       tools: tools,
       child: ListenableBuilder(
         listenable: settings,

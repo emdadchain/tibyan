@@ -64,6 +64,7 @@ flutter:
     - assets/google_fonts/
     - assets/sounds/
     - assets/data/
+    - assets/data/quran/
     - assets/images/
 
   fonts:
@@ -71,3 +72,7 @@ flutter:
     - family: QCF_BSML
       fonts:
         - asset: assets/fonts/QCF2BSML.ttf
+    # خط مجمع الملك فهد لرواية حفص (KFGQPC HAFS Uthmanic Script)
+    - family: QPC_HAFS
+      fonts:
+        - asset: assets/fonts/UthmanicHafs1Ver18.ttf

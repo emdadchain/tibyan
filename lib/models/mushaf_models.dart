@@ -126,6 +126,27 @@ class MushafPageData {
     'l': lines.map((line) => line.toJson()).toList(),
   };
 
+  /// يبني الصفحة من البيانات المضمّنة في التطبيق، وصيغتها:
+  /// `{"p": رقم, "j": الجزء, "v": [[مفتاح_الآية, [[السطر, النص, نهاية؟]...]]...]}`
+  factory MushafPageData.fromBundled(Map<String, dynamic> json) {
+    final verses = <Map<String, dynamic>>[
+      for (final verse in json['v'] as List<dynamic>)
+        <String, dynamic>{
+          'verse_key': (verse as List<dynamic>)[0],
+          'juz_number': json['j'],
+          'words': <Map<String, dynamic>>[
+            for (final word in verse[1] as List<dynamic>)
+              <String, dynamic>{
+                'line_number': (word as List<dynamic>)[0],
+                'text_qpc_hafs': word[1],
+                'char_type_name': word[2] == 1 ? 'end' : 'word',
+              },
+          ],
+        },
+    ];
+    return MushafPageData.fromApiVerses((json['p'] as num).toInt(), verses);
+  }
+
   /// يبني الصفحة من استجابة `verses/by_page` في واجهة Quran.com.
   ///
   /// الأسطر التي لا تحتوي كلمات قبل بداية سورة تُملأ بترويسة السورة
@@ -158,7 +179,10 @@ class MushafPageData {
         }
         (wordsByLine[line] ??= <MushafWord>[]).add(
           MushafWord(
-            code: (word['code_v2'] as String?) ?? '',
+            code:
+                (word['code_v2'] as String?) ??
+                (word['text_qpc_hafs'] as String?) ??
+                '',
             verseKey: verseKey,
             isVerseEnd: type == 'end',
           ),

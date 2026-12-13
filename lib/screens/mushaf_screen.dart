@@ -85,8 +85,7 @@ class _MushafScreenState extends State<MushafScreen> {
 
   Future<void> _preparePage(int page) async {
     final scope = AppScope.of(context);
-    if (_loading.contains(page) ||
-        (_pages.containsKey(page) && scope.fonts.isLoaded(page))) {
+    if (_loading.contains(page) || _pages.containsKey(page)) {
       return;
     }
     _loading.add(page);
@@ -94,14 +93,11 @@ class _MushafScreenState extends State<MushafScreen> {
       setState(() {});
     }
     try {
-      final results = await Future.wait<Object?>(<Future<Object?>>[
-        scope.api.getMushafPage(page),
-        scope.fonts.ensurePageFont(page).then((_) => null),
-      ]);
+      final data = await scope.api.getMushafPage(page);
       if (!mounted) {
         return;
       }
-      setState(() => _pages[page] = results.first! as MushafPageData);
+      setState(() => _pages[page] = data);
     } on ApiException catch (error) {
       if (mounted) {
         setState(() => _errors[page] = error.message);
@@ -284,7 +280,6 @@ class _MushafScreenState extends State<MushafScreen> {
                       child: MushafPageView(
                         pageNumber: page,
                         data: _pages[page],
-                        fontReady: AppScope.of(context).fonts.isLoaded(page),
                         surahName: pageChapter == null
                             ? ''
                             : 'سورة ${pageChapter.nameArabic}',

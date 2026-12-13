@@ -2,6 +2,9 @@
 abstract final class SurahGlyphs {
   static const String fontFamily = 'QCF_BSML';
 
+  /// خط مجمع الملك فهد لرواية حفص (نص المصحف كله بخط واحد مضمّن).
+  static const String hafsFontFamily = 'QPC_HAFS';
+
   /// كلمة «سُورَةُ» المزخرفة.
   static const int surahWord = 0x5C;
 
@@ -130,8 +133,11 @@ abstract final class SurahGlyphs {
   ];
 
   /// اسم السورة بالخط المزخرف، مسبوقاً بكلمة «سورة».
+  ///
+  /// تُكتب الرموز بترتيب من اليسار إلى اليمين (الاسم ثم «سورة») وتُعرض باتجاه
+  /// LTR، لأن بعض رموز الأسماء تقع على أقواس مثل `]` و`{` فيعكسها اتجاه RTL.
   static String header(int chapterId) {
     assert(chapterId >= 1 && chapterId <= 114, 'رقم سورة غير صحيح');
-    return String.fromCharCodes(<int>[surahWord, _nameCodes[chapterId - 1]]);
+    return String.fromCharCodes(<int>[_nameCodes[chapterId - 1], surahWord]);
   }
 }

@@ -106,7 +106,7 @@ class SurahHeaderBox extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 SurahGlyphs.header(chapterId),
-                textDirection: TextDirection.rtl,
+                textDirection: TextDirection.ltr,
                 style: TextStyle(
                   fontFamily: SurahGlyphs.fontFamily,
                   fontWeight: FontWeight.normal,

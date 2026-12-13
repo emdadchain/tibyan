@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../models/mushaf_models.dart';
 import '../models/quran_models.dart';
 import 'cache_service.dart';
+import 'quran_data_service.dart';
 
 /// خطأ مفهوم للمستخدم يُعرض رسالته بالعربية مباشرة في الواجهة.
 class ApiException implements Exception {
@@ -21,13 +22,14 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// خدمة الاتصال بواجهة Quran.com v4 مع تخزين محلي (Offline First).
+/// مصدر بيانات التطبيق.
 ///
-/// القاعدة في كل الدوال: إن وُجدت البيانات محلياً تُعاد فوراً، وإلا تُجلب
-/// من الإنترنت ثم تُحفظ لتعمل بدون اتصال في المرات القادمة.
+/// المصحف والفهرس والتفسير مضمّنة داخل التطبيق ([QuranDataService]) فتعمل
+/// بدون إنترنت. التلاوة الصوتية وحدها تُجلب من واجهة Quran.com v4.
 class ApiService {
-  ApiService(this._cache, {http.Client? client})
-    : _client = client ?? http.Client();
+  ApiService(this._cache, {http.Client? client, QuranDataService? data})
+    : _client = client ?? http.Client(),
+      _data = data ?? QuranDataService();
 
   static const String baseUrl = 'https://api.quran.com/api/v4';
 
@@ -43,134 +45,69 @@ class ApiService {
 
   final CacheService _cache;
   final http.Client _client;
-
-  static String _versesKey(int chapterId) => 'verses_uthmani_$chapterId';
-
-  static String _tafsirKey(String verseKey) =>
-      'tafsir_${tafsirMuyassarId}_$verseKey';
+  final QuranDataService _data;
 
   static String _audioKey(int chapterId) =>
       'audio_${recitationAlafasyId}_$chapterId';
-
-  static String _pageKey(int pageNumber) => 'mushaf_v2_page_$pageNumber';
 
   // ---------------------------------------------------------------------------
   // السور
   // ---------------------------------------------------------------------------
 
-  /// قائمة السور الـ 114.
-  ///
-  /// [forceRefresh] يتجاوز التخزين المحلي ويجلب نسخة جديدة، وعند فشل الشبكة
-  /// يعود إلى النسخة المحلية إن وُجدت.
+  /// قائمة السور الـ 114 (مضمّنة في التطبيق).
   Future<List<Chapter>> getChapters({bool forceRefresh = false}) async {
+    try {
+      final chapters = await _data.chapters();
+      if (chapters.isNotEmpty) {
+        return chapters;
+      }
+    } on Exception {
+      // نعود إلى النسخة المحفوظة القديمة إن وُجدت.
+    }
     final cached = _readList(_chaptersKey, Chapter.fromJson);
-    // النسخ القديمة من التخزين لا تحتوي أرقام الصفحات، فتُحدَّث عند الاتصال.
-    final cacheIsComplete =
-        cached != null && cached.every((chapter) => chapter.startPage != null);
-    if (cached != null && cacheIsComplete && !forceRefresh) {
+    if (cached != null) {
       return cached;
     }
-
-    try {
-      final data = await _getJson('/chapters', {'language': 'ar'});
-      final rawList = (data['chapters'] as List<dynamic>? ?? <dynamic>[])
-          .cast<Map<String, dynamic>>();
-      final chapters = rawList.map(Chapter.fromJson).toList()
-        ..sort((a, b) => a.id.compareTo(b.id));
-
-      if (chapters.isEmpty) {
-        throw const ApiException('لم يتم العثور على قائمة السور.');
-      }
-
-      await _cache.writeJson(
-        _chaptersKey,
-        chapters.map((chapter) => chapter.toJson()).toList(),
-      );
-      return chapters;
-    } on ApiException {
-      if (cached != null) {
-        return cached;
-      }
-      rethrow;
-    }
+    throw const ApiException('تعذّر قراءة فهرس السور.');
   }
 
   // ---------------------------------------------------------------------------
   // الآيات
   // ---------------------------------------------------------------------------
 
-  /// آيات السورة بالرسم العثماني مرتبة حسب رقم الآية.
+  /// آيات السورة بالرسم العثماني مرتبة حسب رقم الآية (مضمّنة).
   Future<List<Verse>> getVerses(
     int chapterId, {
     bool forceRefresh = false,
   }) async {
     _validateChapterId(chapterId);
-
-    final cacheKey = _versesKey(chapterId);
-    final cached = _readList(cacheKey, Verse.fromJson);
-    if (cached != null && !forceRefresh) {
-      return cached;
+    final chapters = await getChapters();
+    final chapter = chapters.firstWhere((c) => c.id == chapterId);
+    final verses = await _data.verses(chapterId, chapter.versesCount);
+    if (verses.isEmpty) {
+      throw const ApiException('لم يتم العثور على آيات هذه السورة.');
     }
-
-    try {
-      final data = await _getJson('/quran/verses/uthmani', {
-        'chapter_number': '$chapterId',
-      });
-      final rawList = (data['verses'] as List<dynamic>? ?? <dynamic>[])
-          .cast<Map<String, dynamic>>();
-      final verses = rawList.map(Verse.fromJson).toList()
-        ..sort((a, b) => a.verseNumber.compareTo(b.verseNumber));
-
-      if (verses.isEmpty) {
-        throw const ApiException('لم يتم العثور على آيات هذه السورة.');
-      }
-
-      await _cache.writeJson(
-        cacheKey,
-        verses.map((verse) => verse.toJson()).toList(),
-      );
-      return verses;
-    } on ApiException {
-      if (cached != null) {
-        return cached;
-      }
-      rethrow;
-    }
+    return verses;
   }
 
-  /// هل السورة محفوظة محلياً وجاهزة للقراءة بدون إنترنت؟
-  bool isChapterCached(int chapterId) => _cache.contains(_versesKey(chapterId));
+  /// كل السور متاحة بدون إنترنت لأنها مضمّنة في التطبيق.
+  bool isChapterCached(int chapterId) => true;
 
   // ---------------------------------------------------------------------------
   // التفسير
   // ---------------------------------------------------------------------------
 
-  /// التفسير الميسر للآية، مثال: `getTafsir('2:255')`.
+  /// التفسير الميسر للآية (مضمّن)، مثال: `getTafsir('2:255')`.
   Future<Tafsir> getTafsir(String verseKey) async {
-    final cacheKey = _tafsirKey(verseKey);
-    final cached = _cache.readJson(cacheKey);
-    if (cached is Map<String, dynamic>) {
-      return Tafsir.fromJson(cached);
+    final text = await _data.tafsir(verseKey);
+    if (text == null) {
+      throw const ApiException('التفسير غير متاح لهذه الآية.');
     }
-
-    final data = await _getJson('/tafsirs/$tafsirMuyassarId/by_ayah/$verseKey');
-    final tafsirJson = data['tafsir'];
-    if (tafsirJson is! Map<String, dynamic>) {
-      throw const ApiException('التفسير غير متاح لهذه الآية حالياً.');
-    }
-
-    final cleanText = cleanHtml((tafsirJson['text'] as String?) ?? '');
-    if (cleanText.isEmpty) {
-      throw const ApiException('التفسير غير متاح لهذه الآية حالياً.');
-    }
-
-    final tafsir = Tafsir(
+    return Tafsir(
       verseKey: verseKey,
       resourceName: 'التفسير الميسر',
-      text: cleanText,
+      text: text,
     );
-    await _cache.writeJson(cacheKey, tafsir.toJson());
-    return tafsir;
   }
 
   // ---------------------------------------------------------------------------
@@ -205,69 +142,24 @@ class ApiService {
   // صفحات المصحف
   // ---------------------------------------------------------------------------
 
-  /// صفحة من مصحف المدينة (1 إلى 604) مع رموز كلمات خط المجمع وأرقام أسطرها.
+  /// صفحة من مصحف المدينة (1 إلى 604) بنص مجمع الملك فهد (مضمّنة).
   Future<MushafPageData> getMushafPage(int pageNumber) async {
     if (pageNumber < 1 || pageNumber > MushafPageData.totalPages) {
       throw ApiException('رقم الصفحة غير صحيح: $pageNumber');
     }
-    final cacheKey = _pageKey(pageNumber);
-    final cached = _cache.readJson(cacheKey);
-    if (cached is Map<String, dynamic>) {
-      try {
-        return MushafPageData.fromJson(cached);
-      } on Object {
-        await _cache.remove(cacheKey);
-      }
+    try {
+      return await _data.page(pageNumber);
+    } on Exception {
+      throw const ApiException('تعذر قراءة هذه الصفحة.');
     }
-
-    final verses = <Map<String, dynamic>>[];
-    int? nextPage = 1;
-    while (nextPage != null) {
-      final data = await _getJson('/verses/by_page/$pageNumber', {
-        'words': 'true',
-        'word_fields': 'code_v2,line_number',
-        'per_page': '50',
-        'page': '$nextPage',
-      });
-      verses.addAll(
-        (data['verses'] as List<dynamic>? ?? <dynamic>[])
-            .cast<Map<String, dynamic>>(),
-      );
-      final pagination = data['pagination'];
-      nextPage = pagination is Map<String, dynamic>
-          ? (pagination['next_page'] as num?)?.toInt()
-          : null;
-    }
-
-    if (verses.isEmpty) {
-      throw const ApiException('تعذر تحميل هذه الصفحة.');
-    }
-
-    final page = MushafPageData.fromApiVerses(pageNumber, verses);
-    await _cache.writeJson(cacheKey, page.toJson());
-    return page;
   }
-
-  /// هل الصفحة محفوظة محلياً؟
-  bool isMushafPageCached(int pageNumber) =>
-      _cache.contains(_pageKey(pageNumber));
 
   /// رقم الصفحة التي تقع فيها الآية، مثال: `getVersePage('2:255')`.
   Future<int> getVersePage(String verseKey) async {
-    final cacheKey = 'verse_page_$verseKey';
-    final cached = _cache.readJson(cacheKey);
-    if (cached is num) {
-      return cached.toInt();
-    }
-    final data = await _getJson('/verses/by_key/$verseKey');
-    final verse = data['verse'];
-    final page = verse is Map<String, dynamic>
-        ? (verse['page_number'] as num?)?.toInt()
-        : null;
+    final page = await _data.pageOfVerse(verseKey);
     if (page == null) {
       throw const ApiException('تعذر تحديد صفحة الآية.');
     }
-    await _cache.writeJson(cacheKey, page);
     return page;
   }
 
