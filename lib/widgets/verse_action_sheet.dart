@@ -13,12 +13,17 @@ Future<void> showVerseActionSheet({
   required BuildContext context,
   required Chapter chapter,
   required Verse verse,
+  int? pageNumber,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => VerseActionSheet(chapter: chapter, verse: verse),
+    builder: (_) => VerseActionSheet(
+      chapter: chapter,
+      verse: verse,
+      pageNumber: pageNumber,
+    ),
   );
 }
 
@@ -27,10 +32,12 @@ class VerseActionSheet extends StatefulWidget {
     super.key,
     required this.chapter,
     required this.verse,
+    this.pageNumber,
   });
 
   final Chapter chapter;
   final Verse verse;
+  final int? pageNumber;
 
   @override
   State<VerseActionSheet> createState() => _VerseActionSheetState();
@@ -48,8 +55,7 @@ class _VerseActionSheetState extends State<VerseActionSheet> {
 
   void _retryTafsir() {
     setState(() {
-      _tafsirFuture =
-          AppScope.of(context).api.getTafsir(widget.verse.verseKey);
+      _tafsirFuture = AppScope.of(context).api.getTafsir(widget.verse.verseKey);
     });
   }
 
@@ -65,10 +71,11 @@ class _VerseActionSheetState extends State<VerseActionSheet> {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     await AppScope.of(context).settings.saveBookmark(
-          chapterId: widget.chapter.id,
-          chapterName: widget.chapter.nameArabic,
-          verseNumber: widget.verse.verseNumber,
-        );
+      chapterId: widget.chapter.id,
+      chapterName: widget.chapter.nameArabic,
+      verseNumber: widget.verse.verseNumber,
+      pageNumber: widget.pageNumber,
+    );
     navigator.pop();
     messenger
       ..hideCurrentSnackBar()
@@ -97,8 +104,9 @@ class _VerseActionSheetState extends State<VerseActionSheet> {
 
   Future<void> _shareVerse(BuildContext buttonContext) async {
     final box = buttonContext.findRenderObject() as RenderBox?;
-    final origin =
-        box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
     await SharePlus.instance.share(
       ShareParams(
         text: _formattedVerse,
@@ -113,7 +121,8 @@ class _VerseActionSheetState extends State<VerseActionSheet> {
     final theme = Theme.of(context);
     final settings = AppScope.settingsOf(context);
     final bookmark = settings.bookmark;
-    final isBookmarked = bookmark != null &&
+    final isBookmarked =
+        bookmark != null &&
         bookmark.chapterId == widget.chapter.id &&
         bookmark.verseNumber == widget.verse.verseNumber;
 
@@ -147,8 +156,9 @@ class _VerseActionSheetState extends State<VerseActionSheet> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer
-                    .withValues(alpha: 0.35),
+                color: theme.colorScheme.secondaryContainer.withValues(
+                  alpha: 0.35,
+                ),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: AppColors.gold.withValues(alpha: 0.6),

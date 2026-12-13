@@ -13,6 +13,7 @@ class Chapter {
     required this.revelationPlace,
     required this.versesCount,
     required this.bismillahPre,
+    this.startPage,
   });
 
   final int id;
@@ -23,6 +24,9 @@ class Chapter {
   final String revelationPlace;
   final int versesCount;
   final bool bismillahPre;
+
+  /// رقم صفحة بداية السورة في مصحف المدينة.
+  final int? startPage;
 
   bool get isMakki => revelationPlace.toLowerCase() == 'makkah';
 
@@ -40,7 +44,15 @@ class Chapter {
       revelationPlace: (json['revelation_place'] as String?) ?? 'makkah',
       versesCount: (json['verses_count'] as num?)?.toInt() ?? 0,
       bismillahPre: (json['bismillah_pre'] as bool?) ?? false,
+      startPage: _firstPage(json['pages']),
     );
+  }
+
+  static int? _firstPage(Object? pages) {
+    if (pages is List && pages.isNotEmpty && pages.first is num) {
+      return (pages.first as num).toInt();
+    }
+    return null;
   }
 
   Map<String, dynamic> toJson() {
@@ -51,6 +63,7 @@ class Chapter {
       'revelation_place': revelationPlace,
       'verses_count': versesCount,
       'bismillah_pre': bismillahPre,
+      if (startPage != null) 'pages': <int>[startPage!],
     };
   }
 }
@@ -157,12 +170,16 @@ class ReadingBookmark {
     required this.chapterName,
     required this.verseNumber,
     required this.savedAt,
+    this.pageNumber,
   });
 
   final int chapterId;
   final String chapterName;
   final int verseNumber;
   final DateTime savedAt;
+
+  /// صفحة الآية في المصحف (قد تكون غير معروفة في الفواصل القديمة).
+  final int? pageNumber;
 
   String get verseKey => '$chapterId:$verseNumber';
 
@@ -171,8 +188,10 @@ class ReadingBookmark {
       chapterId: (json['chapter_id'] as num).toInt(),
       chapterName: (json['chapter_name'] as String?) ?? '',
       verseNumber: (json['verse_number'] as num).toInt(),
-      savedAt: DateTime.tryParse((json['saved_at'] as String?) ?? '') ??
+      savedAt:
+          DateTime.tryParse((json['saved_at'] as String?) ?? '') ??
           DateTime.now(),
+      pageNumber: (json['page_number'] as num?)?.toInt(),
     );
   }
 
@@ -182,6 +201,7 @@ class ReadingBookmark {
       'chapter_name': chapterName,
       'verse_number': verseNumber,
       'saved_at': savedAt.toIso8601String(),
+      if (pageNumber != null) 'page_number': pageNumber,
     };
   }
 }

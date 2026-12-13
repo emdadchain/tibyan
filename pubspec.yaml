@@ -33,6 +33,14 @@ dependencies:
   audioplayers: ^6.8.1
   share_plus: ^13.3.1
 
+  # تقليب الصفحات بانثناء الورق وظلاله
+  turnable_page: ^2.3.0
+  adhan_dart: ^2.0.2
+  hijri: ^3.0.1
+  geolocator: ^14.2.0
+  sensors_plus: ^7.1.1
+  speech_to_text: ^7.5.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -54,3 +62,12 @@ flutter:
 
   assets:
     - assets/google_fonts/
+    - assets/sounds/
+    - assets/data/
+    - assets/images/
+
+  fonts:
+    # خط ترويسات السور والبسملة من مجمع الملك فهد (QCF V2)
+    - family: QCF_BSML
+      fonts:
+        - asset: assets/fonts/QCF2BSML.ttf

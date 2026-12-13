@@ -20,6 +20,7 @@ class AppSettings extends ChangeNotifier {
   static const String _darkModeKey = 'settings_dark_mode';
   static const String _fontSizeKey = 'settings_quran_font_size';
   static const String _bookmarkKey = 'reading_bookmark';
+  static const String _dedicationSeenKey = 'dedication_seen';
 
   final SharedPreferences _prefs;
 
@@ -44,6 +45,11 @@ class AppSettings extends ChangeNotifier {
 
   ReadingBookmark? get bookmark => _bookmark;
 
+  /// هل عُرضت صفحة الإهداء عند أول تشغيل.
+  bool get dedicationSeen => _prefs.getBool(_dedicationSeenKey) ?? false;
+
+  Future<void> markDedicationSeen() => _prefs.setBool(_dedicationSeenKey, true);
+
   Future<void> toggleDarkMode() async {
     _isDarkMode = !_isDarkMode;
     notifyListeners();
@@ -51,8 +57,9 @@ class AppSettings extends ChangeNotifier {
   }
 
   Future<void> setFontSize(double value) async {
-    final clamped =
-        value.clamp(QuranFontSize.min, QuranFontSize.max).toDouble();
+    final clamped = value
+        .clamp(QuranFontSize.min, QuranFontSize.max)
+        .toDouble();
     if (clamped == _fontSize) {
       return;
     }
@@ -71,12 +78,14 @@ class AppSettings extends ChangeNotifier {
     required int chapterId,
     required String chapterName,
     required int verseNumber,
+    int? pageNumber,
   }) async {
     _bookmark = ReadingBookmark(
       chapterId: chapterId,
       chapterName: chapterName,
       verseNumber: verseNumber,
       savedAt: DateTime.now(),
+      pageNumber: pageNumber,
     );
     notifyListeners();
     await _prefs.setString(_bookmarkKey, jsonEncode(_bookmark!.toJson()));

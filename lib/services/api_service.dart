@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../models/mushaf_models.dart';
 import '../models/quran_models.dart';
 import 'cache_service.dart';
 
@@ -26,7 +27,7 @@ class ApiException implements Exception {
 /// من الإنترنت ثم تُحفظ لتعمل بدون اتصال في المرات القادمة.
 class ApiService {
   ApiService(this._cache, {http.Client? client})
-      : _client = client ?? http.Client();
+    : _client = client ?? http.Client();
 
   static const String baseUrl = 'https://api.quran.com/api/v4';
 
@@ -51,6 +52,8 @@ class ApiService {
   static String _audioKey(int chapterId) =>
       'audio_${recitationAlafasyId}_$chapterId';
 
+  static String _pageKey(int pageNumber) => 'mushaf_v2_page_$pageNumber';
+
   // ---------------------------------------------------------------------------
   // السور
   // ---------------------------------------------------------------------------
@@ -61,7 +64,10 @@ class ApiService {
   /// يعود إلى النسخة المحلية إن وُجدت.
   Future<List<Chapter>> getChapters({bool forceRefresh = false}) async {
     final cached = _readList(_chaptersKey, Chapter.fromJson);
-    if (cached != null && !forceRefresh) {
+    // النسخ القديمة من التخزين لا تحتوي أرقام الصفحات، فتُحدَّث عند الاتصال.
+    final cacheIsComplete =
+        cached != null && cached.every((chapter) => chapter.startPage != null);
+    if (cached != null && cacheIsComplete && !forceRefresh) {
       return cached;
     }
 
@@ -94,8 +100,10 @@ class ApiService {
   // ---------------------------------------------------------------------------
 
   /// آيات السورة بالرسم العثماني مرتبة حسب رقم الآية.
-  Future<List<Verse>> getVerses(int chapterId,
-      {bool forceRefresh = false}) async {
+  Future<List<Verse>> getVerses(
+    int chapterId, {
+    bool forceRefresh = false,
+  }) async {
     _validateChapterId(chapterId);
 
     final cacheKey = _versesKey(chapterId);
@@ -105,10 +113,9 @@ class ApiService {
     }
 
     try {
-      final data = await _getJson(
-        '/quran/verses/uthmani',
-        {'chapter_number': '$chapterId'},
-      );
+      final data = await _getJson('/quran/verses/uthmani', {
+        'chapter_number': '$chapterId',
+      });
       final rawList = (data['verses'] as List<dynamic>? ?? <dynamic>[])
           .cast<Map<String, dynamic>>();
       final verses = rawList.map(Verse.fromJson).toList()
@@ -132,8 +139,7 @@ class ApiService {
   }
 
   /// هل السورة محفوظة محلياً وجاهزة للقراءة بدون إنترنت؟
-  bool isChapterCached(int chapterId) =>
-      _cache.contains(_versesKey(chapterId));
+  bool isChapterCached(int chapterId) => _cache.contains(_versesKey(chapterId));
 
   // ---------------------------------------------------------------------------
   // التفسير
@@ -147,9 +153,7 @@ class ApiService {
       return Tafsir.fromJson(cached);
     }
 
-    final data = await _getJson(
-      '/tafsirs/$tafsirMuyassarId/by_ayah/$verseKey',
-    );
+    final data = await _getJson('/tafsirs/$tafsirMuyassarId/by_ayah/$verseKey');
     final tafsirJson = data['tafsir'];
     if (tafsirJson is! Map<String, dynamic>) {
       throw const ApiException('التفسير غير متاح لهذه الآية حالياً.');
@@ -195,6 +199,76 @@ class ApiService {
     final audio = ChapterAudio.fromJson(audioJson);
     await _cache.writeJson(cacheKey, audio.toJson());
     return audio;
+  }
+
+  // ---------------------------------------------------------------------------
+  // صفحات المصحف
+  // ---------------------------------------------------------------------------
+
+  /// صفحة من مصحف المدينة (1 إلى 604) مع رموز كلمات خط المجمع وأرقام أسطرها.
+  Future<MushafPageData> getMushafPage(int pageNumber) async {
+    if (pageNumber < 1 || pageNumber > MushafPageData.totalPages) {
+      throw ApiException('رقم الصفحة غير صحيح: $pageNumber');
+    }
+    final cacheKey = _pageKey(pageNumber);
+    final cached = _cache.readJson(cacheKey);
+    if (cached is Map<String, dynamic>) {
+      try {
+        return MushafPageData.fromJson(cached);
+      } on Object {
+        await _cache.remove(cacheKey);
+      }
+    }
+
+    final verses = <Map<String, dynamic>>[];
+    int? nextPage = 1;
+    while (nextPage != null) {
+      final data = await _getJson('/verses/by_page/$pageNumber', {
+        'words': 'true',
+        'word_fields': 'code_v2,line_number',
+        'per_page': '50',
+        'page': '$nextPage',
+      });
+      verses.addAll(
+        (data['verses'] as List<dynamic>? ?? <dynamic>[])
+            .cast<Map<String, dynamic>>(),
+      );
+      final pagination = data['pagination'];
+      nextPage = pagination is Map<String, dynamic>
+          ? (pagination['next_page'] as num?)?.toInt()
+          : null;
+    }
+
+    if (verses.isEmpty) {
+      throw const ApiException('تعذر تحميل هذه الصفحة.');
+    }
+
+    final page = MushafPageData.fromApiVerses(pageNumber, verses);
+    await _cache.writeJson(cacheKey, page.toJson());
+    return page;
+  }
+
+  /// هل الصفحة محفوظة محلياً؟
+  bool isMushafPageCached(int pageNumber) =>
+      _cache.contains(_pageKey(pageNumber));
+
+  /// رقم الصفحة التي تقع فيها الآية، مثال: `getVersePage('2:255')`.
+  Future<int> getVersePage(String verseKey) async {
+    final cacheKey = 'verse_page_$verseKey';
+    final cached = _cache.readJson(cacheKey);
+    if (cached is num) {
+      return cached.toInt();
+    }
+    final data = await _getJson('/verses/by_key/$verseKey');
+    final verse = data['verse'];
+    final page = verse is Map<String, dynamic>
+        ? (verse['page_number'] as num?)?.toInt()
+        : null;
+    if (page == null) {
+      throw const ApiException('تعذر تحديد صفحة الآية.');
+    }
+    await _cache.writeJson(cacheKey, page);
+    return page;
   }
 
   // ---------------------------------------------------------------------------
@@ -250,10 +324,9 @@ class ApiService {
 
     final http.Response response;
     try {
-      response = await _client.get(
-        uri,
-        headers: const {'Accept': 'application/json'},
-      ).timeout(_timeout);
+      response = await _client
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(_timeout);
     } on SocketException {
       throw const ApiException(
         'لا يوجد اتصال بالإنترنت. تحقق من الاتصال ثم حاول مجدداً.',

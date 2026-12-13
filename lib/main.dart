@@ -9,9 +9,12 @@ import 'package:google_fonts/google_fonts.dart';
 import 'core/app_scope.dart';
 import 'core/app_settings.dart';
 import 'core/theme.dart';
-import 'screens/home_screen.dart';
+import 'screens/dedication_screen.dart';
+import 'screens/root_shell.dart';
 import 'services/api_service.dart';
 import 'services/cache_service.dart';
+import 'services/mushaf_font_service.dart';
+import 'services/tools_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,25 +30,38 @@ Future<void> main() async {
   final results = await Future.wait<Object>(<Future<Object>>[
     AppSettings.load(),
     CacheService.init(),
+    ToolsStore.load(),
   ]);
   final settings = results[0] as AppSettings;
   final cache = results[1] as CacheService;
+  final tools = results[2] as ToolsStore;
   final api = ApiService(cache);
+  final fonts = MushafFontService();
 
-  runApp(TibyanApp(settings: settings, api: api));
+  runApp(TibyanApp(settings: settings, api: api, fonts: fonts, tools: tools));
 }
 
 class TibyanApp extends StatelessWidget {
-  const TibyanApp({super.key, required this.settings, required this.api});
+  const TibyanApp({
+    super.key,
+    required this.settings,
+    required this.api,
+    required this.fonts,
+    required this.tools,
+  });
 
   final AppSettings settings;
   final ApiService api;
+  final MushafFontService fonts;
+  final ToolsStore tools;
 
   @override
   Widget build(BuildContext context) {
     return AppScope(
       settings: settings,
       api: api,
+      fonts: fonts,
+      tools: tools,
       child: ListenableBuilder(
         listenable: settings,
         builder: (context, _) {
@@ -91,7 +107,9 @@ class TibyanApp extends StatelessWidget {
                   ),
                 );
               },
-              home: const HomeScreen(),
+              home: settings.dedicationSeen
+                  ? const RootShell()
+                  : const DedicationScreen(firstLaunch: true),
             ),
           );
         },

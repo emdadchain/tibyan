@@ -6,7 +6,7 @@ import '../core/theme.dart';
 import '../models/quran_models.dart';
 import '../services/api_service.dart';
 import '../widgets/surah_number_frame.dart';
-import 'surah_screen.dart';
+import 'mushaf_screen.dart';
 
 /// الشاشة الرئيسية: فهرس السور، البحث الفوري، وبطاقة متابعة القراءة.
 class HomeScreen extends StatefulWidget {
@@ -96,11 +96,31 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
   }
 
-  Future<void> _openChapter(Chapter chapter, {int? initialVerse}) async {
+  Future<void> _openChapter(
+    Chapter chapter, {
+    int? page,
+    String? highlightVerseKey,
+  }) async {
+    var targetPage = page ?? chapter.startPage;
+    if (targetPage == null) {
+      try {
+        targetPage = await AppScope.of(context).api
+            .getVersePage('${chapter.id}:1');
+      } on ApiException catch (error) {
+        _showSnackBar(error.message);
+        return;
+      }
+    }
+    if (!mounted) {
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            SurahScreen(chapter: chapter, initialVerse: initialVerse),
+        builder: (_) => MushafScreen(
+          chapters: _chapters,
+          initialPage: targetPage!,
+          highlightVerseKey: highlightVerseKey,
+        ),
       ),
     );
     if (mounted) {
@@ -108,7 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openBookmark(ReadingBookmark bookmark) {
+  Future<void> _openBookmark(ReadingBookmark bookmark) async {
     Chapter? chapter;
     for (final item in _chapters) {
       if (item.id == bookmark.chapterId) {
@@ -120,7 +140,20 @@ class _HomeScreenState extends State<HomeScreen> {
       _showSnackBar('جارٍ تحميل الفهرس، حاول بعد لحظات.');
       return;
     }
-    _openChapter(chapter, initialVerse: bookmark.verseNumber);
+    var page = bookmark.pageNumber;
+    if (page == null) {
+      try {
+        page = await AppScope.of(context).api.getVersePage(bookmark.verseKey);
+      } on ApiException catch (error) {
+        _showSnackBar(error.message);
+        return;
+      }
+    }
+    await _openChapter(
+      chapter,
+      page: page,
+      highlightVerseKey: bookmark.verseKey,
+    );
   }
 
   void _showSnackBar(String message) {
@@ -269,7 +302,7 @@ class _ContinueReadingCard extends StatelessWidget {
             gradient: const LinearGradient(
               begin: AlignmentDirectional.topStart,
               end: AlignmentDirectional.bottomEnd,
-              colors: <Color>[AppColors.emerald, Color(0xFF2E7D32)],
+              colors: <Color>[AppColors.navy, Color(0xFF243A6E)],
             ),
             border: Border.all(color: AppColors.gold, width: 1.2),
           ),

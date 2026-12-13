@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:hive_ce/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -9,6 +11,10 @@ import 'package:path_provider/path_provider.dart';
 /// محوّلات (Adapters) ويبقى التخزين بسيطاً وسريعاً.
 class CacheService {
   CacheService._(this._box);
+
+  /// للاختبارات: صندوق Hive مفتوح مسبقاً.
+  @visibleForTesting
+  CacheService.withBox(this._box);
 
   static const String _boxName = 'tibyan_quran_cache';
 

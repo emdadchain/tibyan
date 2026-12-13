@@ -108,8 +108,8 @@ class _AudioPlayerBarState extends State<AudioPlayerBar> {
         _isLoading = true;
         _errorMessage = null;
       });
-      final audio =
-          await AppScope.of(context).api.getChapterAudio(widget.chapter.id);
+      final audio = await AppScope.of(context).api
+          .getChapterAudio(widget.chapter.id);
       await _player.play(UrlSource(audio.audioUrl));
       _hasSource = true;
     } on ApiException catch (error) {

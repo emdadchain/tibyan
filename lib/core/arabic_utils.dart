@@ -52,10 +52,7 @@ abstract final class ArabicUtils {
     var text = toWesternDigits(input.trim());
 
     // التشكيل وعلامات الرسم العثماني والتطويل.
-    text = text.replaceAll(
-      RegExp('[ؐ-ًؚ-ٰٟۖ-ۭـ]'),
-      '',
-    );
+    text = text.replaceAll(RegExp('[ؐ-ًؚ-ٰٟۖ-ۭـ]'), '');
 
     text = text
         .replaceAll(RegExp('[إأآٱ]'), 'ا')

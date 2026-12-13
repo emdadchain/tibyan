@@ -26,11 +26,11 @@ class SurahNumberFrame extends StatelessWidget {
           child: Text(
             ArabicUtils.toArabicDigits(number),
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.primary,
-                  fontSize: size * (number > 99 ? 0.28 : 0.33),
-                  height: 1,
-                ),
+              fontWeight: FontWeight.w700,
+              color: colorScheme.primary,
+              fontSize: size * (number > 99 ? 0.28 : 0.33),
+              height: 1,
+            ),
           ),
         ),
       ),

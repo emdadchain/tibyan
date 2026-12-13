@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../services/api_service.dart';
+import '../services/mushaf_font_service.dart';
+import '../services/tools_store.dart';
 import 'app_settings.dart';
 
 /// يوفّر الخدمات المشتركة لكل الشاشات دون حزم إدارة حالة إضافية.
@@ -12,10 +14,14 @@ class AppScope extends InheritedNotifier<AppSettings> {
     super.key,
     required AppSettings settings,
     required this.api,
+    required this.fonts,
+    required this.tools,
     required super.child,
   }) : super(notifier: settings);
 
   final ApiService api;
+  final MushafFontService fonts;
+  final ToolsStore tools;
 
   AppSettings get settings => notifier!;
 
