@@ -10,6 +10,7 @@ import '../../services/prayer_service.dart';
 import '../../services/tools_store.dart';
 import 'adhkar_screen.dart';
 import 'khatma_screen.dart';
+import 'prayer_alerts_screen.dart';
 import 'qibla_screen.dart';
 import 'tasbih_screen.dart';
 import 'tools_widgets.dart';
@@ -395,6 +396,21 @@ class _PrayerCardState extends State<_PrayerCard> {
                       ? '${location.label} (افتراضي) · تقويم أم القرى'
                       : '${location.label} · تقويم أم القرى',
                   style: theme.textTheme.bodySmall,
+                ),
+              ),
+              IconButton(
+                tooltip: 'تنبيهات الصلاة',
+                visualDensity: VisualDensity.compact,
+                color: scheme.secondary,
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PrayerAlertsScreen(),
+                  ),
+                ),
+                icon: Icon(
+                  widget.store.prayerAlertsEnabled
+                      ? Icons.notifications_active
+                      : Icons.notifications_none,
                 ),
               ),
               _locating

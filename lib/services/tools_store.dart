@@ -132,6 +132,17 @@ class ToolsStore extends ChangeNotifier {
   static const String _khatmaDaysKey = 'tools_khatma_days';
   static const String _khatmaPageKey = 'tools_khatma_page';
   static const String _tasbihTotalKey = 'tools_tasbih_total';
+  static const String _alertsEnabledKey = 'tools_prayer_alerts_enabled';
+  static const String _alertPrayersKey = 'tools_prayer_alerts_prayers';
+
+  /// الصلوات المفعّل تنبيهها افتراضياً (الشروق غير مفعّل).
+  static const List<String> defaultAlertPrayers = <String>[
+    'fajr',
+    'dhuhr',
+    'asr',
+    'maghrib',
+    'isha',
+  ];
 
   /// أقصى قفزة تُحتسب تقدّماً في الختمة عند تقليب الصفحات تتابعياً.
   static const int _maxSequentialStep = 2;
@@ -245,6 +256,29 @@ class ToolsStore extends ChangeNotifier {
         completed - plan.progressPage <= _maxSequentialStep) {
       setKhatmaProgress(completed);
     }
+  }
+
+  /// هل تنبيهات مواقيت الصلاة مفعّلة.
+  bool get prayerAlertsEnabled => _prefs.getBool(_alertsEnabledKey) ?? false;
+
+  /// أسماء الصلوات المفعّل تنبيهها: fajr, sunrise, dhuhr, asr, maghrib, isha.
+  Set<String> get alertPrayers =>
+      (_prefs.getStringList(_alertPrayersKey) ?? defaultAlertPrayers).toSet();
+
+  Future<void> setPrayerAlertsEnabled(bool enabled) async {
+    await _prefs.setBool(_alertsEnabledKey, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setAlertPrayer(String prayer, bool enabled) async {
+    final prayers = alertPrayers;
+    if (enabled) {
+      prayers.add(prayer);
+    } else {
+      prayers.remove(prayer);
+    }
+    await _prefs.setStringList(_alertPrayersKey, prayers.toList());
+    notifyListeners();
   }
 
   Future<void> addTasbih(int count) async {

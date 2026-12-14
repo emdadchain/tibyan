@@ -24,6 +24,23 @@ class DayPrayerTimes {
   final PrayerSlot next;
 }
 
+/// تنبيه صلاة مجدول.
+class PrayerAlert {
+  const PrayerAlert({
+    required this.id,
+    required this.key,
+    required this.name,
+    required this.time,
+  });
+
+  final int id;
+
+  /// المفتاح الثابت: fajr, sunrise, dhuhr, asr, maghrib, isha.
+  final String key;
+  final String name;
+  final DateTime time;
+}
+
 /// حساب مواقيت الصلاة والقبلة والتاريخ الهجري محلياً دون إنترنت،
 /// وفق تقويم أم القرى.
 abstract final class PrayerService {
@@ -68,6 +85,53 @@ abstract final class PrayerService {
       );
     }
     return DayPrayerTimes(slots: slots, next: next);
+  }
+
+  /// المفتاح الثابت للصلاة المستخدم في الإعدادات.
+  static String keyOf(Prayer prayer) => switch (prayer) {
+    Prayer.fajr => 'fajr',
+    Prayer.sunrise => 'sunrise',
+    Prayer.dhuhr => 'dhuhr',
+    Prayer.asr => 'asr',
+    Prayer.maghrib => 'maghrib',
+    Prayer.isha => 'isha',
+    _ => prayer.name,
+  };
+
+  /// الصلوات المعروضة بترتيبها مع أسمائها العربية.
+  static Map<String, String> get prayerNames => <String, String>{
+    for (final entry in _names.entries) keyOf(entry.key): entry.value,
+  };
+
+  /// تنبيهات الأيام القادمة للصلوات المختارة، مرتبة زمنياً،
+  /// بدءاً من اليوم ولا تشمل ما مضى وقته.
+  static List<PrayerAlert> upcomingAlerts(
+    SavedLocation location,
+    DateTime now, {
+    required Set<String> enabled,
+    int days = 14,
+  }) {
+    final alerts = <PrayerAlert>[];
+    final prayers = _names.keys.toList();
+    for (var day = 0; day < days; day++) {
+      final date = DateTime(now.year, now.month, now.day + day);
+      final times = _timesFor(location, date);
+      for (var i = 0; i < prayers.length; i++) {
+        final key = keyOf(prayers[i]);
+        if (!enabled.contains(key)) continue;
+        final time = times.timeForPrayer(prayers[i]).toLocal();
+        if (!time.isAfter(now)) continue;
+        alerts.add(
+          PrayerAlert(
+            id: day * 10 + i,
+            key: key,
+            name: _names[prayers[i]]!,
+            time: time,
+          ),
+        );
+      }
+    }
+    return alerts;
   }
 
   /// اتجاه القبلة بالدرجات من الشمال الجغرافي باتجاه عقارب الساعة.

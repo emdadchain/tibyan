@@ -40,6 +40,8 @@ dependencies:
   geolocator: ^14.2.0
   sensors_plus: ^7.1.1
   record: ^7.2.0
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:

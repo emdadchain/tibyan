@@ -13,6 +13,7 @@ import 'screens/dedication_screen.dart';
 import 'screens/root_shell.dart';
 import 'services/api_service.dart';
 import 'services/cache_service.dart';
+import 'services/notification_service.dart';
 import 'services/tools_store.dart';
 
 Future<void> main() async {
@@ -35,6 +36,9 @@ Future<void> main() async {
   final cache = results[1] as CacheService;
   final tools = results[2] as ToolsStore;
   final api = ApiService(cache);
+
+  // تجديد جدولة تنبيهات الصلاة في الخلفية دون تأخير فتح التطبيق.
+  NotificationService.instance.attach(tools);
 
   runApp(TibyanApp(settings: settings, api: api, tools: tools));
 }

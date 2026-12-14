@@ -99,4 +99,34 @@ void main() {
       expect(count, 0);
     });
   });
+
+  group('Prayer alerts', () {
+    test('schedules five daily prayers for 14 days, future only', () {
+      final now = DateTime(2026, 12, 14, 13, 0);
+      final alerts = PrayerService.upcomingAlerts(
+        SavedLocation.makkah,
+        now,
+        enabled: ToolsStore.defaultAlertPrayers.toSet(),
+      );
+      expect(alerts.every((a) => a.time.isAfter(now)), isTrue);
+      expect(alerts.any((a) => a.key == 'sunrise'), isFalse);
+      expect(alerts.length, greaterThanOrEqualTo(13 * 5));
+      expect(alerts.length, lessThanOrEqualTo(14 * 5));
+      expect(alerts.map((a) => a.id).toSet().length, alerts.length);
+      for (var i = 1; i < alerts.length; i++) {
+        expect(alerts[i].time.isAfter(alerts[i - 1].time), isTrue);
+      }
+    });
+
+    test('respects the selected prayers only', () {
+      final alerts = PrayerService.upcomingAlerts(
+        SavedLocation.makkah,
+        DateTime(2026, 12, 14),
+        enabled: <String>{'fajr'},
+        days: 3,
+      );
+      expect(alerts.length, 3);
+      expect(alerts.every((a) => a.name == 'الفجر'), isTrue);
+    });
+  });
 }
