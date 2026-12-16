@@ -39,15 +39,18 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
-      # المتجر لا يقبل ملفاً موقّعاً بمفتاح التطوير، فيتوقف البناء إن غابت الأسرار.
+      # إن غابت الأسرار يُبنى الملف بمفتاح التطوير ويُسمّى unsigned،
+      # ويجب إعادة توقيعه بمفتاح الرفع (jarsigner) قبل رفعه إلى المتجر.
       - name: مفتاح التوقيع
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::أضف السرّين ANDROID_KEYSTORE_BASE64 وANDROID_KEYSTORE_PASSWORD في إعدادات المستودع."
-            exit 1
+            echo "::warning::لم تُضَف أسرار مفتاح التوقيع؛ أعد توقيع الملف بمفتاح الرفع قبل رفعه."
+            echo "suffix=-unsigned" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
           {
@@ -65,17 +68,17 @@ jobs:
 
       - name: التحقق من التوقيع وتسمية الملف
         run: |
-          cp build/app/outputs/bundle/release/app-release.aab mushaf-tibyan.aab
-          jarsigner -verify -verbose -certs mushaf-tibyan.aab | grep -m1 -E "CN=|jar verified" || true
-          keytool -printcert -jarfile mushaf-tibyan.aab | grep -E "SHA256|Owner" | head -3
+          OUT="mushaf-tibyan${{ steps.signing.outputs.suffix }}.aab"
+          cp build/app/outputs/bundle/release/app-release.aab "$OUT"
+          keytool -printcert -jarfile "$OUT" | grep -E "SHA256|Owner" | head -3
           (cd build/symbols && zip -qr ../../debug-symbols.zip .)
-          ls -la mushaf-tibyan.aab debug-symbols.zip
+          ls -la "$OUT" debug-symbols.zip
 
       - uses: actions/upload-artifact@v7
         with:
           name: mushaf-tibyan-aab
           path: |
-            mushaf-tibyan.aab
+            mushaf-tibyan*.aab
             debug-symbols.zip
           retention-days: 90
 
@@ -85,7 +88,7 @@ jobs:
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           TAG="play-v${VERSION}-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" mushaf-tibyan.aab \
+          gh release create "$TAG" mushaf-tibyan*.aab \
             --title "مصحف تبيان ${VERSION} لمتجر Google Play (رقم الإصدار ${GITHUB_RUN_NUMBER})" \
-            --notes "ملف mushaf-tibyan.aab للرفع في Play Console. رموز فك التشويش محفوظة مع ملفات التشغيل (Artifacts) لقراءة تقارير الأعطال." \
+            --notes "ملف AAB للرفع في Play Console (إن كان اسمه ينتهي بـ unsigned فأعد توقيعه بمفتاح الرفع أولاً). رموز فك التشويش محفوظة مع ملفات التشغيل (Artifacts) لقراءة تقارير الأعطال." \
             --latest=false
